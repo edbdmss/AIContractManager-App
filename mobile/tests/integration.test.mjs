@@ -139,6 +139,14 @@ test("204 is accepted without JSON parsing", async () => {
     undefined,
   );
 });
+test("queued payments cannot be sent as a different logged-in user", async () => {
+  let requests = 0;
+  const h = harness(async () => { requests++; return response({}); });
+  await assert.rejects(h.client.request("/payment-detections", {
+    method: "POST", body: "{}", expectedUserId: "another-user",
+  }), /계정이 변경/);
+  assert.equal(requests, 0);
+});
 test("validation errors use server field messages", async () => {
   const h = harness(async () =>
     response(

@@ -24,6 +24,7 @@ export type Session = Tokens & {
 export interface RequestOptions extends RequestInit {
   timeoutMs?: number;
   responseType?: "json" | "pdf";
+  expectedUserId?: string;
 }
 export type HttpClient = ReturnType<typeof createHttpClient>;
 export function createHttpClient(
@@ -42,7 +43,7 @@ export function createHttpClient(
     accessToken?: string,
   ): Promise<T> {
     const controller = new AbortController();
-    const { timeoutMs = 20000, responseType = "json", ...requestOptions } = options;
+    const { timeoutMs = 20000, responseType = "json", expectedUserId: _expectedUserId, ...requestOptions } = options;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetcher(`${baseUrl.replace(/\/$/, "")}${path}`, {
@@ -145,6 +146,8 @@ export function createHttpClient(
     const original = authenticated ? await auth.get() : null;
     if (authenticated && !original)
       throw new ApiError(401, "로그인이 필요해요.");
+    if (options.expectedUserId && original?.userId !== options.expectedUserId)
+      throw new ApiError(401, "로그인 계정이 변경됐어요. 다시 시도해 주세요.");
     try {
       return await send<T>(path, options, original?.accessToken);
     } catch (e) {

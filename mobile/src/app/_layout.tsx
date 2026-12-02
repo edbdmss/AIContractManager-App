@@ -8,6 +8,7 @@ import { colors } from "../components/ui";
 import { StartupScreen } from "../components/StartupScreen";
 import * as SplashScreen from "expo-splash-screen";
 import { AuthProvider, useAuth } from "../auth/AuthContext";
+import { PaymentCaptureProvider } from "../state/PaymentCaptureProvider";
 if (Platform.OS !== "web") {
   void SplashScreen.preventAutoHideAsync().catch(() => {});
 }
@@ -76,6 +77,7 @@ function Routes() {
           <Stack.Screen name="notifications" />
           <Stack.Screen name="upload" />
           <Stack.Screen name="new-contract" />
+          <Stack.Screen name="payment-notification-apps" />
         </Stack.Protected>
         <Stack.Protected guard={!auth.session} redirectTo="/">
           <Stack.Screen name="login" />
@@ -93,9 +95,11 @@ export default function Layout() {
       <AuthProvider>
         <StartupGate>
         <AppProvider>
+          <PaymentCaptureProvider>
           <View style={{ flex: 1, backgroundColor: "#eeefe9" }}>
             <Routes />
           </View>
+          </PaymentCaptureProvider>
         </AppProvider>
         </StartupGate>
       </AuthProvider>
