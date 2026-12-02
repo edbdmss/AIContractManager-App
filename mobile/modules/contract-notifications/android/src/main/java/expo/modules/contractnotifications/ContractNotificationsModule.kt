@@ -37,7 +37,9 @@ class ContractNotificationsModule : Module() {
       val sources = data.optJSONArray("sources")
       mapOf("permissionGranted" to granted(), "enabled" to data.optBoolean("enabled"),
         "sources" to if (sources == null) emptyList<String>() else (0 until sources.length()).map { sources.getString(it) },
-        "pendingCount" to (data.optJSONArray("pending")?.length() ?: 0)) + PaymentNotifications.status(context)
+        "pendingCount" to (data.optJSONArray("pending")?.length() ?: 0),
+        "backgroundConfigured" to PaymentBackground.configured(context, data.optString("owner")),
+        "backgroundError" to data.optString("backgroundError")) + PaymentNotifications.status(context)
     }
     AsyncFunction("getSourceApps") { sourceApps() }
     AsyncFunction("configure") { owner: String, enabled: Boolean, sources: List<String> ->
@@ -52,6 +54,11 @@ class ContractNotificationsModule : Module() {
     AsyncFunction("showSuggestionNotification") { owner: String, suggestionId: String, merchantName: String ->
       PaymentNotifications.showSuggestion(context, owner, suggestionId, merchantName)
     }
+    AsyncFunction("configureBackground") { owner: String, apiUrl: String, tokensJson: String ->
+      PaymentBackgroundSession.install(context, owner, apiUrl, org.json.JSONObject(tokensJson))
+      PaymentBackground.schedule(context)
+    }
+    AsyncFunction("syncBackground") { PaymentBackground.schedule(context) }
     AsyncFunction("getPending") { owner: String -> PaymentCaptureStore.pending(context, owner) }
     AsyncFunction("acknowledge") { owner: String, eventId: String -> PaymentCaptureStore.acknowledge(context, owner, eventId) }
   }

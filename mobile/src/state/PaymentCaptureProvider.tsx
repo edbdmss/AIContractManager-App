@@ -2,9 +2,9 @@ import React, { createContext, useCallback, useContext, useEffect, useState } fr
 import { AppState, PermissionsAndroid, Platform } from "react-native";
 import { useAuth, API_URL } from "../auth/AuthContext";
 import { useApp } from "./AppStore";
-import { paymentCapture, notificationDisplayAvailable, type CaptureStatus, type SourceApp } from "../services/paymentCaptureNative";
+import { paymentCapture, notificationDisplayAvailable, backgroundCaptureAvailable, type CaptureStatus, type SourceApp } from "../services/paymentCaptureNative";
 import { syncPaymentDetections } from "../services/paymentDetectionSync";
-import { errorText } from "../services/http";
+import { errorText, type Tokens } from "../services/http";
 import { filterPaymentSourceApps } from "../services/paymentSourceApps";
 
 const initial: CaptureStatus = { enabled: false, permissionGranted: false, sources: [], pendingCount: 0 };
@@ -62,24 +62,42 @@ export function PaymentCaptureProvider({ children }: { children: React.ReactNode
         setStatus(current);
         if (owner && userId && current.enabled && current.permissionGranted) {
           setBusy(true);
-          const sent = await syncPaymentDetections(client, native, owner, userId, () => !stopped,
-            async (suggestionId, merchantName) => {
-              if (!stopped && notificationDisplayAvailable) {
-                const bannerTimer = setTimeout(() => {
-                  bannerTimers.delete(bannerTimer);
-                  if (stopped) return;
-                  void (async () => {
-                    const preference = await client.request<{ enabled: boolean }>("/notifications/preferences", { expectedUserId: userId });
-                    if (!stopped && preference.enabled)
-                      await native.showSuggestionNotification(owner, suggestionId, merchantName);
-                  })().catch(failure => { if (!stopped) setError(errorText(failure)); });
-                }, 10000);
-                bannerTimers.add(bannerTimer);
+          if (backgroundCaptureAvailable) {
+            if (!current.backgroundConfigured) {
+              const tokens = await client.request<Tokens>("/payment-detections/background-session", {
+                method: "POST", expectedUserId: userId,
+              });
+              if (stopped) {
+                await client.publicRequest("/auth/logout", { method: "POST", body: JSON.stringify({ refreshToken: tokens.refreshToken }) });
+                return;
               }
-            });
-          if (sent && !stopped) await refresh();
+              await native.configureBackground(owner, API_URL, JSON.stringify(tokens));
+            } else await native.syncBackground();
+            if (!stopped) await refresh();
+          } else {
+            const sent = await syncPaymentDetections(client, native, owner, userId, () => !stopped,
+              async (suggestionId, merchantName) => {
+                if (!stopped && notificationDisplayAvailable) {
+                  const bannerTimer = setTimeout(() => {
+                    bannerTimers.delete(bannerTimer);
+                    if (stopped) return;
+                    void (async () => {
+                      const preference = await client.request<{ enabled: boolean }>("/notifications/preferences", { expectedUserId: userId });
+                      if (!stopped && preference.enabled)
+                        await native.showSuggestionNotification(owner, suggestionId, merchantName);
+                    })().catch(failure => { if (!stopped) setError(errorText(failure)); });
+                  }, 10000);
+                  bannerTimers.add(bannerTimer);
+                }
+              });
+            if (sent && !stopped) await refresh();
+          }
         }
-        if (!stopped) { setStatus(await native.getStatus()); setError(""); }
+        if (!stopped) {
+          const updated = await native.getStatus();
+          setStatus(updated);
+          setError(updated.backgroundError || "");
+        }
       } catch (failure) {
         if (!stopped) setError(errorText(failure));
       } finally {

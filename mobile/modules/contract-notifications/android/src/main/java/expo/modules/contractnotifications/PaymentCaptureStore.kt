@@ -25,6 +25,8 @@ object PaymentCaptureStore {
   @Synchronized fun setOwner(context: Context, owner: String?) {
     val data = read(context)
     if (data.optString("owner") == (owner ?: "")) return
+    PaymentBackground.cancel(context)
+    PaymentBackgroundSession.clear(context)
     PaymentNotifications.clear(context)
     write(context, JSONObject().put("owner", owner ?: "").put("enabled", false))
   }
@@ -46,6 +48,11 @@ object PaymentCaptureStore {
       if (item.getString("sourcePackage") in sources) remaining.put(item)
     }
     data.put("pending", remaining)
+    if (!enabled) {
+      data.put("proposals", JSONArray()).put("backgroundError", "")
+      PaymentBackground.cancel(context)
+      PaymentBackgroundSession.clear(context)
+    }
     write(context, data)
   }
 
@@ -79,14 +86,48 @@ object PaymentCaptureStore {
     return true
   }
 
-  @Synchronized fun acknowledge(context: Context, owner: String, eventId: String) {
+  @Synchronized fun backgroundError(context: Context, owner: String, message: String) {
     val data = read(context)
     if (data.optString("owner") != owner) return
+    data.put("backgroundError", message)
+    write(context, data)
+  }
+
+  @Synchronized fun proposals(context: Context, owner: String): List<JSONObject> {
+    val data = read(context)
+    if (data.optString("owner") != owner || !data.optBoolean("enabled")) return emptyList()
+    val list = data.optJSONArray("proposals") ?: JSONArray()
+    return (0 until list.length()).map { list.getJSONObject(it) }
+  }
+
+  @Synchronized fun finishProposal(context: Context, owner: String, id: String) {
+    val data = read(context)
+    if (data.optString("owner") != owner) return
+    data.put("proposals", JSONArray(proposals(context, owner).filter { it.getString("id") != id }))
+    write(context, data)
+  }
+
+  @Synchronized fun acknowledge(context: Context, owner: String, eventId: String) {
+    complete(context, owner, eventId, null, "")
+  }
+
+  @Synchronized fun complete(context: Context, owner: String, eventId: String, suggestionId: String?, merchant: String) {
+    val data = read(context)
+    if (data.optString("owner") != owner || !data.optBoolean("enabled")) return
     val queue = data.optJSONArray("pending") ?: JSONArray()
+    if ((0 until queue.length()).none { queue.getJSONObject(it).getString("eventId") == eventId }) return
     val remaining = JSONArray()
     for (i in 0 until queue.length()) if (queue.getJSONObject(i).getString("eventId") != eventId) remaining.put(queue.getJSONObject(i))
     val seen = (strings(data.optJSONArray("seen") ?: JSONArray()) + eventId).distinct().takeLast(1000)
     data.put("pending", remaining).put("seen", JSONArray(seen))
+    if (suggestionId != null) {
+      java.util.UUID.fromString(suggestionId)
+      val proposals = data.optJSONArray("proposals") ?: JSONArray()
+      if ((0 until proposals.length()).none { proposals.getJSONObject(it).getString("id") == suggestionId })
+        proposals.put(JSONObject().put("id", suggestionId).put("merchantName", merchant)
+          .put("dueAt", System.currentTimeMillis() + 10000))
+      data.put("proposals", proposals)
+    }
     write(context, data)
   }
 }

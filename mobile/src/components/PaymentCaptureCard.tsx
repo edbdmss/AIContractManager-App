@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { usePaymentCapture } from "../state/PaymentCaptureProvider";
 import { Button, Card, colors, styles } from "./ui";
 import { errorText } from "../services/http";
+import { backgroundCaptureAvailable } from "../services/paymentCaptureNative";
 
 export function PaymentCaptureCard() {
   const capture = usePaymentCapture();
@@ -28,7 +29,9 @@ export function PaymentCaptureCard() {
     </View>
     {!capture.available ? <Text style={styles.muted}>이 기능이 포함된 새 안드로이드 앱을 빌드·설치해 주세요.</Text> : <>
       <Text style={styles.muted}>선택한 앱의 결제 알림에서 상호명·금액·결제일만 추출해요. 카드 번호와 알림 원문은 전송하지 않아요.</Text>
-      <Text style={styles.muted}>앱이 닫혀 있을 때 감지한 결제는 앱을 다시 열면 전송해요. 감지를 끄거나 로그아웃하면 미전송 정보는 삭제돼요.</Text>
+      <Text style={styles.muted}>{backgroundCaptureAvailable
+        ? "홈화면에서도 감지한 결제를 전송하고 등록 제안을 알려드려요. 감지를 끄거나 로그아웃하면 미전송 정보는 삭제돼요."
+        : "앱이 닫혀 있을 때 감지한 결제는 앱을 다시 열면 전송해요. 감지를 끄거나 로그아웃하면 미전송 정보는 삭제돼요."}</Text>
       <Button secondary disabled={busy} label={`알림을 읽을 앱 선택 (${capture.status.sources.length}개)`}
         onPress={() => router.push("/payment-notification-apps")} />
       <Button secondary label={capture.status.permissionGranted ? "알림 접근 권한 설정 열기" : "알림 접근 권한 허용하기"}
