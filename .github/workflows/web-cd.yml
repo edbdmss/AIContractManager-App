@@ -1,0 +1,131 @@
+name: Web CD
+on:
+  # main 에서 App CI 가 성공하면 웹 빌드를 서버에 배포
+  workflow_run:
+    workflows: ["App CI and Android delivery"]
+    types: [completed]
+    branches: [main]
+  # 수동 배포 / 롤백: 배포할 커밋 SHA (비우면 main HEAD)
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "배포할 커밋 SHA. 롤백 시 이전 SHA 입력"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-production-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # - 수동 실행은 main 에서만
+    # - 자동 실행은 이 저장소(포크 아님) main CI 가 push/dispatch 로 성공했을 때만
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event != 'pull_request' &&
+       github.event.workflow_run.head_branch == 'main' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment:
+      name: production
+      url: https://yuuni.cloud
+    env:
+      REF: ${{ inputs.ref || github.event.workflow_run.head_sha || github.sha }}
+      DEPLOY_DIR: ${{ vars.DEPLOY_DIR || 'aicontract' }}
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Validate inputs and secrets
+        working-directory: .
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_FINGERPRINT: ${{ secrets.SSH_FINGERPRINT }}
+        run: |
+          if ! [[ "$REF" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::ref 는 40자리 커밋 SHA 여야 합니다: $REF"; exit 1
+          fi
+          for name in SSH_HOST SSH_USER SSH_KEY SSH_FINGERPRINT; do
+            [ -n "${!name}" ] || { echo "::error::Secret $name 이 설정되지 않았습니다."; exit 1; }
+          done
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Ensure commit is on main
+        working-directory: .
+        run: |
+          git merge-base --is-ancestor "$REF" origin/main \
+            || { echo "::error::$REF 는 main 브랜치의 커밋이 아닙니다."; exit 1; }
+          git checkout --detach "$REF"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci
+
+      # 운영 주소로 웹 빌드 (EXPO_PUBLIC_* 는 번들에 그대로 들어가는 공개 값)
+      - name: Build web
+        env:
+          EXPO_PUBLIC_API_URL: https://api.yuuni.cloud/api/aicontract
+          EXPO_PUBLIC_API_BASE_URL: https://api.yuuni.cloud/api/aicontract
+          EXPO_PUBLIC_OAUTH_REDIRECT_URI: https://yuuni.cloud/oauth/callback
+          EXPO_PUBLIC_NATIVE_OAUTH_REDIRECT_URI: https://yuuni.cloud/oauth/native-callback
+        run: |
+          rm -f .env.local
+          npm run build:web
+          test -f dist/index.html
+          mkdir -p ../release && cp -R dist "../release/$REF"
+
+      # 서드파티 액션은 커밋 SHA 로 고정
+      - name: Upload build to server
+        uses: appleboy/scp-action@ff85246acaad7bdce478db94a363cd2bf7c90345 # v1.0.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          fingerprint: ${{ secrets.SSH_FINGERPRINT }}
+          source: release/${{ env.REF }}
+          target: ${{ env.DEPLOY_DIR }}/webroot/releases
+          strip_components: 1
+
+      # current 심볼릭 링크를 새 빌드로 원자적 교체, 최근 5개만 보관
+      - name: Activate release
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1.2.5
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          fingerprint: ${{ secrets.SSH_FINGERPRINT }}
+          envs: REF,DEPLOY_DIR
+          script: |
+            set -euo pipefail
+            cd ~ && cd "$DEPLOY_DIR/webroot"
+            test -f "releases/$REF/index.html" || { echo "::error::업로드된 빌드가 없습니다: $REF"; exit 1; }
+            ln -sfn "releases/$REF" current.tmp
+            mv -Tf current.tmp current
+            ls -1dt releases/*/ | tail -n +6 | xargs -r rm -rf
+            echo "웹 배포 완료: $REF"
+
+      - name: Smoke test
+        working-directory: .
+        run: |
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://yuuni.cloud/oauth/callback || true)
+            [ "$code" = "200" ] && { echo "https://yuuni.cloud OK"; exit 0; }
+            echo "응답 $code, 10초 후 재시도"; sleep 10
+          done
+          echo "::error::https://yuuni.cloud 가 200 을 반환하지 않습니다."; exit 1
