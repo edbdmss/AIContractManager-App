@@ -38,3 +38,25 @@ test("logout or account change stops a queued batch", async () => {
   assert.equal(await syncPaymentDetections(client, queue, "owner", "user", () => false), 0);
   assert.equal(sent, 0);
 });
+test("a new suggestion is announced after acknowledging its payment", async () => {
+  const order = [];
+  const queue = { getPending: async () => [event], acknowledge: async () => { order.push("acknowledge"); } };
+  const client = { request: async () => ({ suggestionId: "suggestion-id", duplicate: false }) };
+  await syncPaymentDetections(client, queue, "owner", "user", () => true, async (id, merchant) => {
+    assert.equal(id, "suggestion-id"); assert.equal(merchant, "카카오"); order.push("announce");
+  });
+  assert.deepEqual(order, ["acknowledge", "announce"]);
+});
+test("duplicates and payments without a suggestion do not show suggestion banners", async () => {
+  const queue = { getPending: async () => [event], acknowledge: async () => {} };
+  for (const result of [{ suggestionId: null, duplicate: false }, { suggestionId: "old", duplicate: true }]) {
+    await syncPaymentDetections({ request: async () => result }, queue, "owner", "user", () => true,
+      async () => assert.fail("must not announce a duplicate or nonexistent suggestion"));
+  }
+});
+test("account change after acknowledgement cannot announce an old user's suggestion", async () => {
+  let current = true;
+  const queue = { getPending: async () => [event], acknowledge: async () => { current = false; } };
+  await syncPaymentDetections({ request: async () => ({ suggestionId: "id", duplicate: false }) },
+    queue, "owner", "user", () => current, async () => assert.fail("old account must not be announced"));
+});

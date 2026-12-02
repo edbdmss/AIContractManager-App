@@ -25,7 +25,13 @@ object PaymentCaptureStore {
   @Synchronized fun setOwner(context: Context, owner: String?) {
     val data = read(context)
     if (data.optString("owner") == (owner ?: "")) return
+    PaymentNotifications.clear(context)
     write(context, JSONObject().put("owner", owner ?: "").put("enabled", false))
+  }
+
+  @Synchronized fun forOwner(context: Context, owner: String, action: () -> Boolean): Boolean {
+    if (owner.isEmpty() || read(context).optString("owner") != owner) return false
+    return action()
   }
 
   @Synchronized fun configure(context: Context, owner: String, enabled: Boolean, sources: List<String>) {
