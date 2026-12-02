@@ -6,6 +6,7 @@ import { useApp } from "../../state/AppStore";
 import { Page, Section, Card, colors, styles } from "../../components/ui";
 import { Icon } from "../../components/Icon";
 import { useAuth } from "../../auth/AuthContext";
+import { PaymentCaptureCard } from "../../components/PaymentCaptureCard";
 export default function My() {
   const {
     data,
@@ -129,6 +130,7 @@ export default function My() {
           {error}
         </Text>
       )}
+      <PaymentCaptureCard />
       <Section title="서비스 안내" />
       <Card style={{ paddingVertical: 0, paddingHorizontal: 18 }}>
         {links.map((link) => (
