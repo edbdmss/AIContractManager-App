@@ -9,11 +9,8 @@ export function createDocumentsApi(client: HttpClient) {
         if (!file.file) throw new Error("선택한 파일을 다시 선택해 주세요.");
         form.append("file", file.file, file.name);
       } else {
-        form.append("file", {
-          uri: file.uri,
-          name: file.name,
-          type: file.mimeType || "application/octet-stream",
-        } as unknown as Blob);
+        const { File } = await import("expo-file-system");
+        form.append("file", new File(file.uri), file.name);
       }
       return client.request<{ id: string; originalFilename: string }>(
         `/contracts/${encodeURIComponent(contractId)}/documents`,

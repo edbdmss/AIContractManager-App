@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createHttpClient, ApiError } from "../src/services/http.ts";
 import { fromServer, toServer } from "../src/services/contractsApi.ts";
 import { validateContract } from "../src/model.ts";
+import { createHighlightedDocumentApi } from "../src/services/highlightedDocumentApi.ts";
 const fixture = () => ({
   id: "550e8400-e29b-41d4-a716-446655440000",
   title: "서버 계약",
@@ -37,6 +38,40 @@ const tokens = {
   refreshExpiresIn: 600,
   tokenType: "Bearer",
 };
+
+test("authenticated PDF download refreshes an expired token and preserves PDF bytes", async () => {
+  const calls = [];
+  const bytes = new TextEncoder().encode("%PDF-1.7\ntest");
+  const h = harness(async (url, options) => {
+    calls.push({ url, headers: options.headers });
+    if (url.endsWith("/auth/refresh")) return response({ ...tokens, accessToken: "new-access" });
+    if (options.headers.Authorization === "Bearer old-access") return response({ message: "expired" }, 401);
+    return new Response(bytes, { headers: { "Content-Type": "application/pdf" } });
+  });
+  const actual = await h.client.downloadPdf("/pdf");
+  assert.deepEqual(actual, bytes);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].headers.Accept, "application/pdf");
+  assert.equal(calls[2].headers.Authorization, "Bearer new-access");
+});
+
+test("PDF errors remain actionable JSON errors and invalid PDF responses are refused", async () => {
+  const missing = harness(async () => response({ message: "계약서를 다시 분석해 주세요." }, 404));
+  await assert.rejects(missing.client.downloadPdf("/pdf"), /다시 분석/);
+  const html = harness(async () => new Response("<html>wrong server</html>", { headers: { "Content-Type": "text/html" } }));
+  await assert.rejects(html.client.downloadPdf("/pdf"), /PDF/);
+  const corrupt = harness(async () => new Response("not a PDF", { headers: { "Content-Type": "application/pdf" } }));
+  await assert.rejects(corrupt.client.downloadPdf("/pdf"), /올바르지/);
+});
+
+test("no highlighted document is represented by 204 and download uses the owned API path", async () => {
+  const h = harness(async () => response(null, 204));
+  assert.equal(await createHighlightedDocumentApi(h.client).latest("contract"), undefined);
+  let path;
+  const api = createHighlightedDocumentApi({ downloadPdf: async value => { path = value; } });
+  await api.download("contract", { documentId: "doc", analysisId: "analysis", downloadPath: "https://untrusted.invalid" });
+  assert.equal(path, "/contracts/contract/highlighted-document/doc/analysis/pdf");
+});
 function harness(fetcher) {
   let current = { ...tokens };
   let expired = 0;
