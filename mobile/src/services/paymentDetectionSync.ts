@@ -12,13 +12,14 @@ export async function syncPaymentDetections(
   owner: string,
   userId: string,
   isCurrent: () => boolean,
+  onSuggestion?: (suggestionId: string, merchantName: string) => Promise<void>,
 ): Promise<number> {
   let sent = 0;
   const pending = await queue.getPending(owner);
   for (const payment of pending) {
     if (!isCurrent()) break;
     // Explicit fields: neither notification text nor card digits leave the device.
-    await client.request("/payment-detections", {
+    const result = await client.request<{ suggestionId: string | null; duplicate: boolean }>("/payment-detections", {
       method: "POST",
       expectedUserId: userId,
       body: JSON.stringify({
@@ -34,6 +35,8 @@ export async function syncPaymentDetections(
     // A failed request stays queued. Retrying the same eventId is idempotent on the server.
     await queue.acknowledge(owner, payment.eventId);
     sent++;
+    if (isCurrent() && result?.suggestionId && !result.duplicate && onSuggestion)
+      await onSuggestion(result.suggestionId, payment.merchantName);
   }
   return sent;
 }

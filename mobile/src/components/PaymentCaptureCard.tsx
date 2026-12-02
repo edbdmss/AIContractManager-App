@@ -33,6 +33,14 @@ export function PaymentCaptureCard() {
         onPress={() => router.push("/payment-notification-apps")} />
       <Button secondary label={capture.status.permissionGranted ? "알림 접근 권한 설정 열기" : "알림 접근 권한 허용하기"}
         onPress={() => void run(capture.openSettings)} />
+      {capture.notificationDisplayAvailable ? <>
+        <Button secondary disabled={busy} label={capture.status.notificationPermissionGranted ? "상단 알림 설정 열기" : "상단 알림 허용하기"}
+          onPress={() => void run(capture.requestNotificationPermission)} />
+        <Text style={styles.muted}>등록 제안이 생기면 상단 알림으로 알려드려요. 마이페이지의 ‘알림 수신 설정’도 켜 주세요.</Text>
+        {!!capture.status.notificationPermissionGranted && !capture.status.suggestionChannelHighImportance &&
+          <Text style={styles.muted}>상단 배너가 보이지 않으면 알림 설정에서 ‘정기 결제 등록 제안’의 팝업 표시를 켜 주세요.</Text>}
+        {!capture.status.notificationPermissionGranted && <Text style={styles.muted}>알림을 읽는 권한과 별도로, 우리 앱의 알림 표시 권한이 필요해요.</Text>}
+      </> : <Text style={styles.muted}>상단 알림을 사용하려면 업데이트된 앱을 다시 빌드·설치해 주세요.</Text>}
       <Text style={styles.muted}>{capture.busy ? "감지한 결제를 전송하고 있어요." :
         `미전송 결제 ${capture.status.pendingCount}건 · 알림 접근 ${capture.status.permissionGranted ? "허용됨" : "허용 필요"}`}</Text>
       {!!capture.error && <Button secondary label="미전송 결제 다시 보내기" onPress={capture.retry} disabled={capture.busy} />}

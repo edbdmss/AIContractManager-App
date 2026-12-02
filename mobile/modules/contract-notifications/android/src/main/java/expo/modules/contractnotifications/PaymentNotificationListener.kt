@@ -9,6 +9,8 @@ import java.util.UUID
 class PaymentNotificationListener : NotificationListenerService() {
   override fun onNotificationPosted(sbn: StatusBarNotification) {
     try {
+      // Our own banners must never be captured as incoming payments.
+      if (sbn.packageName == packageName) return
       val state = PaymentCaptureStore.state(this)
       val sources = state.optJSONArray("sources") ?: return
       if (!state.optBoolean("enabled") ||
@@ -22,7 +24,9 @@ class PaymentNotificationListener : NotificationListenerService() {
       val payment = PaymentParser.parse(body, sbn.postTime)
         ?: PaymentParser.parse("$title\n$body", sbn.postTime) ?: return
       val eventId = UUID.nameUUIDFromBytes("${sbn.packageName}|${sbn.key}|${sbn.postTime}".toByteArray(Charsets.UTF_8)).toString()
-      if (PaymentCaptureStore.append(this, sbn.packageName, eventId, payment)) PaymentCaptureStore.onPayment?.invoke()
+      if (PaymentCaptureStore.append(this, sbn.packageName, eventId, payment)) {
+        PaymentCaptureStore.onPayment?.invoke()
+      }
     } catch (_: Exception) {
       Log.w("PaymentCapture", "결제 알림을 기기에 보관하지 못했습니다.")
     }

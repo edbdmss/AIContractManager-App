@@ -1,8 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, PermissionsAndroid, Platform } from "react-native";
 import { useAuth, API_URL } from "../auth/AuthContext";
 import { useApp } from "./AppStore";
-import { paymentCapture, type CaptureStatus, type SourceApp } from "../services/paymentCaptureNative";
+import { paymentCapture, notificationDisplayAvailable, type CaptureStatus, type SourceApp } from "../services/paymentCaptureNative";
 import { syncPaymentDetections } from "../services/paymentDetectionSync";
 import { errorText } from "../services/http";
 import { filterPaymentSourceApps } from "../services/paymentSourceApps";
@@ -10,6 +10,7 @@ import { filterPaymentSourceApps } from "../services/paymentSourceApps";
 const initial: CaptureStatus = { enabled: false, permissionGranted: false, sources: [], pendingCount: 0 };
 interface CaptureContext {
   available: boolean;
+  notificationDisplayAvailable: boolean;
   status: CaptureStatus;
   busy: boolean;
   error: string;
@@ -17,6 +18,7 @@ interface CaptureContext {
   loadSourceApps(): Promise<SourceApp[]>;
   configure(enabled: boolean, sources: string[]): Promise<void>;
   openSettings(): Promise<void>;
+  requestNotificationPermission(): Promise<void>;
   retry(): void;
 }
 const Context = createContext<CaptureContext | null>(null);
@@ -48,6 +50,7 @@ export function PaymentCaptureProvider({ children }: { children: React.ReactNode
     if (!ready || !native) return;
     let stopped = false;
     let running = false;
+    const bannerTimers = new Set<ReturnType<typeof setTimeout>>();
     const sync = async () => {
       if (stopped || running || AppState.currentState !== "active") return;
       running = true;
@@ -59,7 +62,21 @@ export function PaymentCaptureProvider({ children }: { children: React.ReactNode
         setStatus(current);
         if (owner && userId && current.enabled && current.permissionGranted) {
           setBusy(true);
-          const sent = await syncPaymentDetections(client, native, owner, userId, () => !stopped);
+          const sent = await syncPaymentDetections(client, native, owner, userId, () => !stopped,
+            async (suggestionId, merchantName) => {
+              if (!stopped && notificationDisplayAvailable) {
+                const bannerTimer = setTimeout(() => {
+                  bannerTimers.delete(bannerTimer);
+                  if (stopped) return;
+                  void (async () => {
+                    const preference = await client.request<{ enabled: boolean }>("/notifications/preferences", { expectedUserId: userId });
+                    if (!stopped && preference.enabled)
+                      await native.showSuggestionNotification(owner, suggestionId, merchantName);
+                  })().catch(failure => { if (!stopped) setError(errorText(failure)); });
+                }, 10000);
+                bannerTimers.add(bannerTimer);
+              }
+            });
           if (sent && !stopped) await refresh();
         }
         if (!stopped) { setStatus(await native.getStatus()); setError(""); }
@@ -74,7 +91,13 @@ export function PaymentCaptureProvider({ children }: { children: React.ReactNode
     const event = native.addListener("onPaymentDetected", () => void sync());
     const foreground = AppState.addEventListener("change", state => { if (state === "active") void sync(); });
     const timer = setInterval(() => void sync(), 30000);
-    return () => { stopped = true; event.remove(); foreground.remove(); clearInterval(timer); };
+    return () => {
+      stopped = true;
+      for (const bannerTimer of bannerTimers) clearTimeout(bannerTimer);
+      event.remove();
+      foreground.remove();
+      clearInterval(timer);
+    };
   }, [ready, client, owner, userId, refresh, attempt]);
 
   const configure = async (enabled: boolean, sources: string[]) => {
@@ -85,8 +108,18 @@ export function PaymentCaptureProvider({ children }: { children: React.ReactNode
     retry();
   };
   return <Context.Provider value={{
-    available: !!paymentCapture, status, busy, error, sourceApps, retry, configure, loadSourceApps,
+    available: !!paymentCapture, notificationDisplayAvailable, status, busy, error, sourceApps, retry, configure, loadSourceApps,
     openSettings: async () => { if (paymentCapture) await paymentCapture.openSettings(); },
+    requestNotificationPermission: async () => {
+      if (!paymentCapture || !notificationDisplayAvailable)
+        throw new Error("상단 알림 기능이 포함된 앱을 다시 빌드·설치해 주세요.");
+      if (Platform.OS === "android" && Number(Platform.Version) >= 33 && !status.notificationPermissionGranted) {
+        const result = await PermissionsAndroid.request(PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS);
+        if (result === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN) await paymentCapture.openNotificationSettings();
+      } else await paymentCapture.openNotificationSettings();
+      setStatus(await paymentCapture.getStatus());
+      retry();
+    },
   }}>{children}</Context.Provider>;
 }
 

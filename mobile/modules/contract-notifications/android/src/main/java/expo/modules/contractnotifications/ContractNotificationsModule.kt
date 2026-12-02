@@ -37,7 +37,7 @@ class ContractNotificationsModule : Module() {
       val sources = data.optJSONArray("sources")
       mapOf("permissionGranted" to granted(), "enabled" to data.optBoolean("enabled"),
         "sources" to if (sources == null) emptyList<String>() else (0 until sources.length()).map { sources.getString(it) },
-        "pendingCount" to (data.optJSONArray("pending")?.length() ?: 0))
+        "pendingCount" to (data.optJSONArray("pending")?.length() ?: 0)) + PaymentNotifications.status(context)
     }
     AsyncFunction("getSourceApps") { sourceApps() }
     AsyncFunction("configure") { owner: String, enabled: Boolean, sources: List<String> ->
@@ -47,6 +47,10 @@ class ContractNotificationsModule : Module() {
     }
     AsyncFunction("openSettings") {
       context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    AsyncFunction("openNotificationSettings") { PaymentNotifications.openSettings(context) }
+    AsyncFunction("showSuggestionNotification") { owner: String, suggestionId: String, merchantName: String ->
+      PaymentNotifications.showSuggestion(context, owner, suggestionId, merchantName)
     }
     AsyncFunction("getPending") { owner: String -> PaymentCaptureStore.pending(context, owner) }
     AsyncFunction("acknowledge") { owner: String, eventId: String -> PaymentCaptureStore.acknowledge(context, owner, eventId) }
