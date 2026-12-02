@@ -6,7 +6,7 @@ const paymentApps = /국민카드|kbpay|신한카드|신한sol페이|신한플�
 
 export function filterPaymentSourceApps(apps: SourceApp[]): SourceApp[] {
   return apps.filter(app => {
-    if (app.packageName === "com.android.shell") return true;
+    if (app.packageName === "com.android.shell" || app.packageName === "com.aicontractmanager.paymenttest") return true;
     const label = app.label.toLowerCase().replace(/[\s·._-]/g, "");
     return subscriptionApps.test(label) || paymentApps.test(label);
   });

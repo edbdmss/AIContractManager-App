@@ -7,6 +7,11 @@ import android.util.Log
 import java.util.UUID
 
 class PaymentNotificationListener : NotificationListenerService() {
+  override fun onListenerConnected() {
+    super.onListenerConnected()
+    PaymentBackground.schedule(this)
+  }
+
   override fun onNotificationPosted(sbn: StatusBarNotification) {
     try {
       // Our own banners must never be captured as incoming payments.
@@ -25,6 +30,7 @@ class PaymentNotificationListener : NotificationListenerService() {
         ?: PaymentParser.parse("$title\n$body", sbn.postTime) ?: return
       val eventId = UUID.nameUUIDFromBytes("${sbn.packageName}|${sbn.key}|${sbn.postTime}".toByteArray(Charsets.UTF_8)).toString()
       if (PaymentCaptureStore.append(this, sbn.packageName, eventId, payment)) {
+        PaymentBackground.schedule(this)
         PaymentCaptureStore.onPayment?.invoke()
       }
     } catch (_: Exception) {

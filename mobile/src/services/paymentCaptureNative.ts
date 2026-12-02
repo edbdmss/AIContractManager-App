@@ -14,6 +14,8 @@ export interface CaptureStatus {
   enabled: boolean;
   sources: string[];
   pendingCount: number;
+  backgroundConfigured?: boolean;
+  backgroundError?: string;
   notificationPermissionGranted?: boolean;
   suggestionChannelHighImportance?: boolean;
 }
@@ -26,6 +28,8 @@ declare class CaptureNative extends NativeModule<{ onPaymentDetected: () => void
   openSettings(): Promise<void>;
   openNotificationSettings(): Promise<void>;
   showSuggestionNotification(owner: string, suggestionId: string, merchantName: string): Promise<boolean>;
+  configureBackground(owner: string, apiUrl: string, tokensJson: string): Promise<void>;
+  syncBackground(): Promise<void>;
   getPending(owner: string): Promise<CapturedPayment[]>;
   acknowledge(owner: string, eventId: string): Promise<void>;
 }
@@ -33,3 +37,6 @@ export const paymentCapture = Platform.OS === "android"
   ? requireOptionalNativeModule<CaptureNative>("ContractNotifications") : null;
 export const notificationDisplayAvailable = !!paymentCapture &&
   typeof paymentCapture.showSuggestionNotification === "function";
+
+export const backgroundCaptureAvailable = !!paymentCapture &&
+  typeof paymentCapture.configureBackground === "function";

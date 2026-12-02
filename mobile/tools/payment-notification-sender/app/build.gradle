@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' }
+
+android {
+  namespace 'com.aicontractmanager.paymenttest'
+  compileSdk 36
+  defaultConfig {
+    applicationId 'com.aicontractmanager.paymenttest'
+    minSdk 26
+    targetSdk 36
+    versionCode 1
+    versionName '1.0'
+  }
+}
