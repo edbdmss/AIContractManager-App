@@ -16,6 +16,7 @@ import {
 import { dateText, money, Contract } from "../../model";
 import { useAuth } from "../../auth/AuthContext";
 import { createContractsApi, fromServer } from "../../services/contractsApi";
+import { HighlightedDocumentCard } from "../../components/HighlightedDocumentCard";
 export default function Detail() {
   const { id, registration } = useLocalSearchParams<{
     id: string; registration?: string;
@@ -197,6 +198,7 @@ export default function Detail() {
               {c.terms ? `\n\n해지 조건\n${c.terms}` : ""}
             </Info>
           </View>
+          <HighlightedDocumentCard key={c.id} contractId={c.id} />
           {!!c.sourceName && (
             <Text style={[styles.muted, { marginBottom: 18 }]}>
               참고 파일: {c.sourceName}

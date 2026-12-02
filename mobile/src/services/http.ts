@@ -23,6 +23,7 @@ export type Session = Tokens & {
 };
 export interface RequestOptions extends RequestInit {
   timeoutMs?: number;
+  responseType?: "json" | "pdf";
 }
 export type HttpClient = ReturnType<typeof createHttpClient>;
 export function createHttpClient(
@@ -41,7 +42,7 @@ export function createHttpClient(
     accessToken?: string,
   ): Promise<T> {
     const controller = new AbortController();
-    const { timeoutMs = 20000, ...requestOptions } = options;
+    const { timeoutMs = 20000, responseType = "json", ...requestOptions } = options;
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetcher(`${baseUrl.replace(/\/$/, "")}${path}`, {
@@ -56,6 +57,14 @@ export function createHttpClient(
         },
         signal: controller.signal,
       });
+      if (response.ok && responseType === "pdf") {
+        if (!response.headers.get("Content-Type")?.toLowerCase().startsWith("application/pdf"))
+          throw new ApiError(response.status, "분석 원문 PDF를 받지 못했어요. 다시 시도해 주세요.");
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.length < 5 || String.fromCharCode(...bytes.slice(0, 5)) !== "%PDF-")
+          throw new ApiError(response.status, "분석 원문 PDF가 올바르지 않아요. 다시 시도해 주세요.");
+        return bytes as T;
+      }
       const text = await response.text();
       let body: unknown;
       try {
@@ -156,6 +165,11 @@ export function createHttpClient(
   }
   return {
     request,
+    downloadPdf: (path: string) => request<Uint8Array>(path, {
+      responseType: "pdf",
+      timeoutMs: 65000,
+      headers: { Accept: "application/pdf" },
+    }),
     publicRequest: <T>(path: string, options?: RequestOptions) =>
       request<T>(path, options, false),
   };
