@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { View, Text, Pressable, ScrollView, Image } from "react-native";
+import { View, Text, Pressable, ScrollView } from "react-native";
 import { router } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Icon } from "../components/Icon";
@@ -40,14 +40,10 @@ export default function Login() {
       }}
     >
       <View>
-        <View style={styles.row}>
-          <Image source={require("../../assets/brand-mascot-transparent.png")} resizeMode="contain" style={{ width: 46, height: 46 }} accessible={false} />
-          <Text style={[styles.h3, { fontSize: 24 }]}>계약의 모든것</Text>
-        </View>
         <Text
           style={[
             styles.title,
-            { fontSize: 30, lineHeight: 46, marginTop: 26 },
+            { fontSize: 30, lineHeight: 46 },
           ]}
         >
           챙겨야 할 계약은 줄이고,{"\n"}편안한 일상은 더하고.

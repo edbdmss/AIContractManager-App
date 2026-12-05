@@ -29,7 +29,7 @@ class PaymentNotificationListener : NotificationListenerService() {
       val payment = PaymentParser.parse(body, sbn.postTime)
         ?: PaymentParser.parse("$title\n$body", sbn.postTime) ?: return
       val eventId = UUID.nameUUIDFromBytes("${sbn.packageName}|${sbn.key}|${sbn.postTime}".toByteArray(Charsets.UTF_8)).toString()
-      if (PaymentCaptureStore.append(this, sbn.packageName, eventId, payment)) {
+      if (PaymentCaptureStore.append(this, sbn.packageName, eventId, payment, sbn.postTime)) {
         PaymentBackground.schedule(this)
         PaymentCaptureStore.onPayment?.invoke()
       }
