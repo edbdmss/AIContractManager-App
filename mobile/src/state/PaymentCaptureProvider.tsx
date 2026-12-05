@@ -86,7 +86,7 @@ export function PaymentCaptureProvider({ children }: { children: React.ReactNode
                       if (!stopped && preference.enabled)
                         await native.showSuggestionNotification(owner, suggestionId, merchantName);
                     })().catch(failure => { if (!stopped) setError(errorText(failure)); });
-                  }, 10000);
+                  }, 15000);
                   bannerTimers.add(bannerTimer);
                 }
               });

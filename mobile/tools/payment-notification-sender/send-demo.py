@@ -8,14 +8,13 @@ import shlex
 import shutil
 import subprocess
 import time
-import uuid
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--adb', default=shutil.which('adb') or str(Path.home() / 'Library/Android/sdk/platform-tools/adb'))
 parser.add_argument('--serial', default='emulator-5554')
 args = parser.parse_args()
 now = datetime.now()
-merchant = f'카카오 시연 {now:%H%M%S}-{uuid.uuid4().hex[:4]}'
+merchant = '멜론 모바일 스트리밍클럽'
 month_index = now.year * 12 + now.month - 1
 for number, offset in enumerate((2, 1), 1):
     year, month = divmod(month_index - offset, 12)
@@ -23,11 +22,12 @@ for number, offset in enumerate((2, 1), 1):
     command = shlex.join(['am', 'broadcast', '--include-stopped-packages', '-a',
                          'com.aicontractmanager.paymenttest.POST_PAYMENT', '-n',
                          'com.aicontractmanager.paymenttest/.PaymentReceiver',
-                         '--es', 'merchant', merchant, '--es', 'paid_date', paid_date])
+                         '--es', 'merchant', merchant, '--es', 'paid_date', paid_date,
+                         '--ez', 'reset', 'true' if number == 1 else 'false'])
     result = subprocess.run([args.adb, '-s', args.serial, 'shell', command], check=True, capture_output=True, text=True)
     if not re.search(r'Broadcast completed: result=0(?:\D|$)', result.stdout):
         raise SystemExit(result.stdout + result.stderr)
     print(f'{number}번째 결제 알림 전송: {merchant} / {paid_date}', flush=True)
     if number == 1:
         time.sleep(12)
-print('두 번째 결제 처리 후 약 10초 뒤 서비스 등록 제안 배너를 확인하세요.', flush=True)
+print('두 번째 결제 알림 도착 후 약 15초 뒤 서비스 등록 제안 배너를 확인하세요.', flush=True)
