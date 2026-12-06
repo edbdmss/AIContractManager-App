@@ -70,7 +70,7 @@ object PaymentCaptureStore {
     }
   }
 
-  @Synchronized fun append(context: Context, source: String, eventId: String, payment: ParsedPayment): Boolean {
+  @Synchronized fun append(context: Context, source: String, eventId: String, payment: ParsedPayment, receivedAt: Long = System.currentTimeMillis()): Boolean {
     val data = read(context)
     if (!data.optBoolean("enabled") || data.optString("owner").isEmpty() ||
       source !in strings(data.optJSONArray("sources") ?: JSONArray())) return false
@@ -80,7 +80,8 @@ object PaymentCaptureStore {
     // Keep existing events rather than silently dropping an older unsent payment.
     check(queue.length() < 500) { "미전송 결제가 많아요. 앱을 열어 전송해 주세요." }
     queue.put(JSONObject().put("eventId", eventId).put("merchantName", payment.merchantName)
-      .put("amount", payment.amount).put("paidDate", payment.paidDate).put("sourcePackage", source))
+      .put("amount", payment.amount).put("paidDate", payment.paidDate).put("sourcePackage", source)
+      .put("receivedAt", receivedAt))
     data.put("pending", queue)
     write(context, data)
     return true
@@ -115,7 +116,9 @@ object PaymentCaptureStore {
     val data = read(context)
     if (data.optString("owner") != owner || !data.optBoolean("enabled")) return
     val queue = data.optJSONArray("pending") ?: JSONArray()
-    if ((0 until queue.length()).none { queue.getJSONObject(it).getString("eventId") == eventId }) return
+    val index = (0 until queue.length()).firstOrNull { queue.getJSONObject(it).getString("eventId") == eventId } ?: return
+    // Anchor the banner to the notification receipt, not the HTTP response.
+    val receivedAt = queue.getJSONObject(index).optLong("receivedAt", System.currentTimeMillis())
     val remaining = JSONArray()
     for (i in 0 until queue.length()) if (queue.getJSONObject(i).getString("eventId") != eventId) remaining.put(queue.getJSONObject(i))
     val seen = (strings(data.optJSONArray("seen") ?: JSONArray()) + eventId).distinct().takeLast(1000)
@@ -125,7 +128,7 @@ object PaymentCaptureStore {
       val proposals = data.optJSONArray("proposals") ?: JSONArray()
       if ((0 until proposals.length()).none { proposals.getJSONObject(it).getString("id") == suggestionId })
         proposals.put(JSONObject().put("id", suggestionId).put("merchantName", merchant)
-          .put("dueAt", System.currentTimeMillis() + 10000))
+          .put("dueAt", receivedAt + 15000))
       data.put("proposals", proposals)
     }
     write(context, data)
