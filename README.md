@@ -1,10 +1,10 @@
 <div align="center">
 
-<h1>계약의 모든것&nbsp; <img src="logo.jpeg" width="48" height="48" alt="![img.png](img.png)계약의 모든것 로고" /></h1>
+<h1>계약의 모든것&nbsp; <img src="logo.jpeg" width="48" height="48" alt="계약의 모든것 로고" /></h1>
 
 생활 계약과 구독 정보를 한곳에서 관리하고, 계약서 분석과 AI 챗봇으로 주요 조건을 쉽게 확인할 수 있도록 돕는 서비스입니다.
 
-🎥 [시연 영상](https://github.com/edbdmss/AIContractManager-BE/blob/main/demo.mp4)
+[![계약의 모든것 시연 영상](https://img.youtube.com/vi/dtNPPU9tkbw/hqdefault.jpg)](https://youtube.com/shorts/dtNPPU9tkbw?feature=share)
 
 </div>
 
